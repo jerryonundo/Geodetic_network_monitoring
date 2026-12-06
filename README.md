@@ -130,8 +130,6 @@ Deformation/
 └── README.md
 ```
 
-*The repository structure is indicative and can be aligned with the final uploaded files.*
-
 ## Technologies Used
 
 - **Python** – Computational implementation.
