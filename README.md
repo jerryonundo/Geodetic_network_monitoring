@@ -267,3 +267,9 @@ The work also illustrates the importance of combining network-wide statistical a
 **Discipline:** Geodesy and Engineering Surveying  
 **Computational Environment:** Python  
 **Analysis Framework:** Constrained Two-Dimensional Least-Squares Adjustment and Multi-Epoch Congruency Assessment
+
+## Project Documentation
+
+The complete technical report presents the theoretical formulation, constrained least-squares adjustment, stochastic modelling, inter-epoch displacement estimation, and statistical congruency assessment.
+
+[Read the Full Technical Report (PDF)](Documentation/Geodetic_Network_Deformation_Technical_Report.pdf)
