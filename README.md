@@ -1,112 +1,220 @@
 # Computational Analysis of Displacements for Monitoring Deformation in a Two-Dimensional Geodetic Network
 
-## Project Overview
+## 1. Project Overview
 
-This project investigates displacement and deformation within a two-dimensional geodetic network through the computational application of established geodetic adjustment and statistical analysis techniques.
+This project presents a computational geodetic investigation of coordinate displacements and network stability through the rigorous adjustment and statistical evaluation of a two-dimensional geodetic control network observed over three temporal epochs.
 
-Using Python, the study processes observations from three observation epochs to establish adjusted network coordinates, quantify positional changes and evaluate the statistical significance of detected displacements.
+The investigation employs **constrained parametric least-squares adjustment** to estimate adjusted station coordinates from horizontal direction and distance observations. The adjusted coordinate solutions are subsequently subjected to precision assessment, covariance analysis, inter-epoch displacement computation and statistical congruency testing.
 
-The workflow integrates **constrained least squares adjustment, coordinate covariance analysis, displacement computation and statistical congruency testing** to provide a reproducible approach to geodetic deformation monitoring.
+The computational framework is implemented exclusively in Python, integrating numerical linear algebra, stochastic modelling, statistical hypothesis testing and graphical representation to investigate the coordinate behaviour of a geodetic network across successive observation epochs.
 
-## Research Objectives
+The study is designed to distinguish statistically significant coordinate displacement from the broader question of network geometrical stability.
 
-The project was guided by the following objectives:
+## 2. Geodetic Network Configuration
 
-1. Establish the two-dimensional reference epoch of the geodetic network.
-2. Establish subsequent epochs of the network through constrained adjustment.
-3. Compute point-wise displacements between observation epochs.
-4. Conduct statistical deformation analysis to evaluate positional changes within the network.
+The network comprises twelve stations observed across three epochs:
 
-## Network Configuration
+- Epoch 0 – Reference epoch
+- Epoch 1 – First subsequent observation epoch
+- Epoch 2 – Second subsequent observation epoch
 
-| Parameter | Description |
-|---|---|
-| Network dimension | Two-dimensional |
-| Total network points | 12 |
-| Fixed datum points | 1, 4 and 11 |
-| Monitoring points | 9 |
+Three stations, Points 1, 4 and 11, are maintained as fixed datum stations throughout the adjustment process. The remaining nine stations constitute the monitoring network.
+
+| Network parameter | Configuration |
+|---|---:|
+| Total network stations | 12 |
+| Fixed datum stations | 3 |
+| Monitoring stations | 9 |
+| Coordinate dimensionality | 2D |
+| Coordinate components estimated | 18 |
+| Fixed coordinate components | 6 |
+| Original observation count | 55 |
+| Original degrees of freedom | 37 |
 | Observation types | Horizontal directions and distances |
-| Adjustment method | Constrained Least Squares Adjustment |
-| Computational environment | Python |
-| Error ellipse confidence level | 95% |
-| Significance level | 0.05 |
+| Observation epochs | 3 |
 
-The three fixed datum points provide the reference framework for the epoch-wise adjustments, while the remaining nine points are monitored for positional changes.
+### Observation stochastic model
 
-## Computational Methodology
+The adopted a priori observation precision is:
 
-The analysis follows a sequential computational workflow:
+| Observation type | Standard deviation |
+|---|---:|
+| Horizontal directions | 1 arcsecond |
+| Horizontal distances | 0.5 mm |
 
-### 1. Epoch-wise Network Adjustment
+The observation weights are formulated from the adopted instrumental precision specifications, providing the stochastic foundation for the least-squares estimation process.
 
-Each observation epoch is independently processed using constrained two-dimensional least squares adjustment. The fixed datum points are maintained across the epochs to provide a consistent reference framework.
+## 3. Computational and Adjustment Methodology
 
-### 2. Precision and Statistical Assessment
+### 3.1 Constrained parametric least-squares estimation
 
-The adjustment process produces coordinate estimates, residuals, covariance information, coordinate standard deviations and 95% confidence error ellipses.
+Each observation epoch is independently adjusted using a constrained two-dimensional parametric least-squares model.
 
-### 3. Displacement Computation
+The adjustment estimates the unknown coordinate corrections while maintaining the prescribed datum definition through the fixed coordinate constraints.
 
-Coordinate differences are computed between the adjusted epochs:
-
-- Epoch 0 – Epoch 1
-- Epoch 1 – Epoch 2
-- Epoch 0 – Epoch 2
-
-For each monitoring point, displacement components are calculated as:
+The fundamental observation model is expressed as:
 
 \[
-\Delta X=X_{\mathrm{new}}-X_{\mathrm{reference}}
+\mathbf{l}+\mathbf{v}=\mathbf{f}(\mathbf{x})
+\]
+
+Following linearisation:
+
+\[
+\mathbf{v}=\mathbf{A}\Delta\mathbf{x}-\mathbf{w}
+\]
+
+where:
+
+- \(\mathbf{v}\) represents the observation residual vector;
+- \(\mathbf{A}\) denotes the design matrix;
+- \(\Delta\mathbf{x}\) represents the unknown coordinate corrections;
+- \(\mathbf{w}\) denotes the misclosure vector.
+
+The constrained normal equations are solved using the adopted weighted least-squares formulation.
+
+### 3.2 Stochastic modelling and precision assessment
+
+The stochastic model is established using the prescribed direction and distance standard deviations.
+
+The adjustment incorporates the corresponding observation weight matrix and derives the coordinate cofactor and covariance matrices.
+
+The computational assessment includes:
+
+- Adjusted coordinate estimation.
+- Coordinate correction analysis.
+- Observation residual evaluation.
+- A posteriori variance factor estimation.
+- Global statistical testing.
+- Coordinate standard deviation estimation.
+- Covariance matrix examination.
+- 95% confidence error ellipse computation.
+
+The error ellipses provide a graphical representation of the estimated positional uncertainty and its directional characteristics.
+
+For graphical interpretation, the plotted ellipses employ a scale factor of 200, explicitly distinguished from their statistical confidence level.
+
+### 3.3 Inter-epoch displacement estimation
+
+Coordinate solutions from the independently adjusted epochs are compared through three temporal combinations:
+
+1. Epoch 0–Epoch 1.
+2. Epoch 1–Epoch 2.
+3. Epoch 0–Epoch 2.
+
+For each monitoring station, the coordinate displacement components are calculated as:
+
+\[
+\Delta X_i=X_{i,\mathrm{new}}-X_{i,\mathrm{ref}}
 \]
 
 \[
-\Delta Y=Y_{\mathrm{new}}-Y_{\mathrm{reference}}
+\Delta Y_i=Y_{i,\mathrm{new}}-Y_{i,\mathrm{ref}}
 \]
 
-The resulting two-dimensional displacement magnitude is:
+The resultant horizontal displacement is:
 
 \[
-d=\sqrt{(\Delta X)^2+(\Delta Y)^2}
+d_i=\sqrt{(\Delta X_i)^2+(\Delta Y_i)^2}
 \]
 
-### 4. Congruency Testing
+The displacement vector is consequently evaluated in both magnitude and directional components.
 
-Global and point-wise statistical tests are applied to evaluate the significance of coordinate changes between epochs.
+### 3.4 Propagation of coordinate uncertainty
 
-The covariance information from the respective epoch adjustments is incorporated into the displacement analysis. Statistical decisions are evaluated at a 5% significance level using the chi-square distribution.
+The uncertainty associated with the inter-epoch displacement estimates is evaluated through covariance propagation.
 
-## Key Areas of Investigation
+Under the adopted assumption of statistical independence between epoch-specific coordinate solutions:
 
-- Stability of the adjusted two-dimensional geodetic network.
-- Positional precision and uncertainty of monitoring points.
-- Spatial distribution and magnitude of computed displacements.
-- Global congruency between observation epochs.
-- Point-wise displacement significance.
-- Identification of points requiring further investigation.
+\[
+\mathbf{C}_{d}=\mathbf{C}_{\mathrm{ref}}+\mathbf{C}_{\mathrm{new}}
+\]
 
-Point 7 is identified as a particular point of interest for further investigation. This observation is not, by itself, a classification of the point as an outlier.
+The resulting displacement covariance matrix provides the stochastic basis for subsequent congruency assessment.
 
-## Project Outputs
+### 3.5 Global and point-wise congruency assessment
 
-The computational workflow generates:
+Statistical hypothesis testing is employed to investigate whether the estimated inter-epoch coordinate differences are consistent with the adopted null hypothesis of coordinate congruency.
 
-- Adjusted coordinates for all three epochs.
-- Statistical adjustment summaries.
-- Coordinate corrections and observation residuals.
-- Coordinate cofactor and covariance matrices.
+**Global congruency test**
+
+The global test evaluates the displacement behaviour of the complete monitoring network through the quadratic form:
+
+\[
+T_g=\mathbf{d}^{T}\mathbf{C}_{d}^{-1}\mathbf{d}
+\]
+
+The test considers 18 displacement components corresponding to the nine monitoring stations, with 18 degrees of freedom.
+
+**Point-wise congruency test**
+
+Individual monitoring stations are subsequently evaluated using their respective two-dimensional displacement vectors and corresponding \(2\times2\) displacement covariance submatrices.
+
+Each point-wise test is evaluated with two degrees of freedom.
+
+Both assessments employ a significance level of:
+
+\[
+\alpha=0.05
+\]
+
+The resulting test statistics are evaluated against their respective chi-square critical values, with corresponding p-values also computed.
+
+The combined testing framework enables differentiation between network-wide statistical behaviour and station-specific displacement responses.
+
+## 4. Principal Computational Outputs
+
+The investigation generates numerical, statistical and graphical outputs for each observation epoch and temporal comparison.
+
+### Epoch adjustment outputs
+
+- Adjusted station coordinates.
+- Coordinate corrections.
+- Observation residuals.
+- Direction and distance residuals.
+- Cofactor matrices.
+- Covariance matrices.
 - Coordinate standard deviations.
 - 95% confidence error ellipses.
-- Epoch-to-epoch displacement results.
-- Global congruency test results.
-- Point-wise statistical test results.
-- Displacement vector visualisations.
-- Statistical comparison plots.
-- Excel workbooks and CSV outputs for further analysis and documentation.
+- Statistical adjustment results.
 
-## Repository Structure
+### Inter-epoch analysis outputs
+
+- Coordinate displacement components.
+- Resultant horizontal displacement magnitudes.
+- Displacement covariance matrices.
+- Global congruency test results.
+- Point-wise congruency test results.
+- Statistical comparison plots.
+- Displacement vector visualisations.
+
+These outputs collectively provide the computational evidence supporting the interpretation of coordinate behaviour across the observation epochs.
+
+## 5. Interpretation and Scope of Findings
+
+The investigation considers both the statistical response of individual monitoring stations and the overall geometrical behaviour of the adjusted network.
+
+Point 7 was identified through the modelling and point-wise statistical assessment as warranting further investigation. This identification represents a station-specific finding requiring closer examination of its coordinate behaviour across the observation epochs.
+
+It does not, by itself, establish that the station is an outlier or that the entire geodetic network has been compromised.
+
+The overall network geometry is interpreted within the scope of the adjustment and congruency results, recognising that individual statistically significant displacement responses and broader network stability are distinct aspects of geodetic assessment.
+
+## 6. Computational Technologies
+
+| Technology | Application |
+|---|---|
+| Python | Computational implementation |
+| NumPy | Numerical linear algebra and matrix operations |
+| Pandas | Observation and coordinate data management |
+| SciPy | Statistical distributions and hypothesis testing |
+| Matplotlib | Geodetic and statistical visualisation |
+| OpenPyXL | Excel workbook generation and management |
+
+## 7. Repository Structure
 
 ```text
-Deformation/
+Geodetic_network_monitoring/
 │
 ├── Datasets/
 │   ├── Zero_epoch/
@@ -114,12 +222,12 @@ Deformation/
 │   └── Epoch_2/
 │
 ├── Scripts/
-│   ├── Epoch_0_Adjustment.py
-│   ├── Epoch_1_Adjustment.py
-│   ├── Epoch_2_Adjustment.py
-│   ├── Epoch_0_1_Displacement.py
-│   ├── Epoch_1_2_Displacement.py
-│   └── Epoch_0_2_Displacement.py
+│   ├── Epoch_0_Corrected_Adjustment.py
+│   ├── Epoch_1_Corrected_Adjustment.py
+│   ├── Epoch_2_Corrected_Adjustment.py
+│   ├── Epoch_0_to_Epoch_1_Displacement_Analysis.py
+│   ├── Epoch_1_to_Epoch_2_Displacement_Analysis.py
+│   └── Epoch_0_to_Epoch_2_Displacement_Analysis.py
 │
 ├── Outputs/
 │   ├── Epoch_0/
@@ -127,38 +235,35 @@ Deformation/
 │   ├── Epoch_2/
 │   └── Displacement_Analysis/
 │
+├── Figures/
+│
+├── Documentation/
+│
+├── .gitignore
 └── README.md
 ```
 
-## Technologies Used
+## 8. Research Scope and Limitations
 
-- **Python** – Computational implementation.
-- **NumPy** – Numerical computations and matrix operations.
-- **Pandas** – Observation and results management.
-- **SciPy** – Statistical distributions and hypothesis testing.
-- **Matplotlib** – Statistical plots and displacement visualisations.
-- **OpenPyXL** – Excel workbook processing and reporting.
+The computational investigation is confined to two-dimensional geodetic network adjustment, coordinate displacement estimation, stochastic uncertainty propagation and statistical congruency assessment.
 
-## Research Significance
+The adopted datum definition, observation precision specifications and independence assumption between epoch-specific coordinate solutions constitute important elements of the computational model.
 
-The project demonstrates how established geodetic principles can be implemented within a programmable computational environment to support repeatable network adjustment and deformation analysis.
+The investigation does not extend to robust outlier detection, advanced reliability analysis or three-dimensional deformation modelling. These constitute potential areas for subsequent research.
 
-It provides a structured workflow for evaluating positional changes across observation epochs while considering coordinate precision and statistical significance.
+Consequently, the interpretation of the results remains within the mathematical and statistical scope of the adopted adjustment and testing procedures.
 
-## Scope and Limitations
+## 9. Research Significance
 
-The investigation is restricted to a two-dimensional geodetic network and the three observation epochs considered. The analysis focuses on constrained least squares adjustment, coordinate displacement and congruency assessment.
+This project demonstrates the application of computational geodesy to multi-epoch control network assessment.
 
-Robust outlier detection and advanced reliability analysis are outside the scope of this project and are reserved for further investigation.
+By integrating constrained least-squares estimation, stochastic modelling, covariance propagation and chi-square congruency testing, it establishes a systematic framework for examining coordinate displacement and the geometrical behaviour of a two-dimensional geodetic network.
 
-## Author
-
-**Graduate Geospatial Engineer**
-
-**Project:** Computational Analysis of Displacements for Monitoring Deformation in a Two-Dimensional Geodetic Network
-
-**Computational implementation:** Python
+The work also illustrates the importance of combining network-wide statistical assessment with point-wise evaluation when interpreting the temporal behaviour of geodetic control stations.
 
 ---
 
-*This repository documents the computational workflow, analytical outputs and supporting materials developed for the geodetic deformation monitoring study.*
+**Project:** Computational Analysis of Displacements for Monitoring Deformation in a Two-Dimensional Geodetic Network  
+**Discipline:** Geodesy and Engineering Surveying  
+**Computational Environment:** Python  
+**Analysis Framework:** Constrained Two-Dimensional Least-Squares Adjustment and Multi-Epoch Congruency Assessment
