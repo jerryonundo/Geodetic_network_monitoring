@@ -53,6 +53,7 @@ Each observation epoch is independently adjusted using a constrained two-dimensi
 The adjustment estimates the unknown coordinate corrections while maintaining the prescribed datum definition through the fixed coordinate constraints.
 
 The fundamental observation model is expressed as:
+<img width="140" height="50" alt="image" src="https://github.com/user-attachments/assets/7b3935a8-7e6a-48e2-b76f-92314ac99cc6" />
 
 \[
 \mathbf{l}+\mathbf{v}=\mathbf{f}(\mathbf{x})
