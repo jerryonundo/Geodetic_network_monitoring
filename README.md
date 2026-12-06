@@ -262,4 +262,4 @@ The work also illustrates the importance of combining network-wide statistical a
 
 The complete technical report presents the theoretical formulation, constrained least-squares adjustment, stochastic modelling, inter-epoch displacement estimation, and statistical congruency assessment.
 
-[Read the Full Technical Report (PDF)](Documentation/Computational_Analysis_of_Displacements_2D_Geodetic_Network)
+[Read the Full Technical Report (PDF)](Documentation/Computational_Analysis_of_Displacements_2D_Geodetic_Network.pdf)
