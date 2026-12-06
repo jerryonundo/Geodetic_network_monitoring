@@ -52,26 +52,31 @@ Each observation epoch is independently adjusted using a constrained two-dimensi
 
 The adjustment estimates the unknown coordinate corrections while maintaining the prescribed datum definition through the fixed coordinate constraints.
 
-The fundamental observation model is expressed as:
-<img width="140" height="50" alt="image" src="https://github.com/user-attachments/assets/7b3935a8-7e6a-48e2-b76f-92314ac99cc6" />
+The classical adjustment model assumes a set of observations 𝑙, a functional relationship 
+described by the design matrix 𝐴, and unknown parameters 𝑥. The residual vector 𝑣 represents 
+the difference between the observed and computed values: 
 
-\[
-\mathbf{l}+\mathbf{v}=\mathbf{f}(\mathbf{x})
-\]
+v = 𝐴X −L
 
-Following linearisation:
+Where, 𝐴  is Partial derivatives of observation equations- Design matrix 
 
-\[
-\mathbf{v}=\mathbf{A}\Delta\mathbf{x}-\mathbf{w}
-\]
+X are corrections to initial coordinates 
+L represent the misclosures: observed - computed values 
+v represents the residuals: corrections to observations 
+The matrix representation of this equation for 𝑚 observations and 𝑛 unknowns is; 
+<img width="309" height="109" alt="image" src="https://github.com/user-attachments/assets/bd414c80-f9b6-40f2-87e1-aaa2d5bab140" />
 
-where:
-
-- \(\mathbf{v}\) represents the observation residual vector;
-- \(\mathbf{A}\) denotes the design matrix;
-- \(\Delta\mathbf{x}\) represents the unknown coordinate corrections;
-- \(\mathbf{w}\) denotes the misclosure vector.
-
+The objective is to find an estimate 𝑥̂ of the unknowns that minimizes the weighted sum of 
+squared residuals: 
+min (𝑣𝑇𝑃𝑣) 
+v = 𝐴𝑥 −𝑙 defines the residuals vector 
+P is the weight matrix 
+v𝑇𝑣 is the objective function of the weighted least squares.  
+This minimization process ensures that observations with higher reliability, that is, lower 
+variance, thus higher weights, contribute more significantly to the final solution. As stated by 
+Moritz (1978), the resulting estimators from this approach are linear, unbiased, and possess 
+minimum variance, properties foundational to the precision and reliability of geodetic adjustment 
+results
 The constrained normal equations are solved using the adopted weighted least-squares formulation.
 
 ### 3.2 Stochastic modelling and precision assessment
@@ -105,19 +110,13 @@ Coordinate solutions from the independently adjusted epochs are compared through
 
 For each monitoring station, the coordinate displacement components are calculated as:
 
-\[
-\Delta X_i=X_{i,\mathrm{new}}-X_{i,\mathrm{ref}}
-\]
+<img width="281" height="60" alt="image" src="https://github.com/user-attachments/assets/292862e7-05c6-458a-aba8-f24e5a82f28f" />
 
-\[
-\Delta Y_i=Y_{i,\mathrm{new}}-Y_{i,\mathrm{ref}}
-\]
 
 The resultant horizontal displacement is:
 
-\[
-d_i=\sqrt{(\Delta X_i)^2+(\Delta Y_i)^2}
-\]
+<img width="119" height="28" alt="image" src="https://github.com/user-attachments/assets/4103399f-b66c-45b5-8676-46727657baef" />
+
 
 The displacement vector is consequently evaluated in both magnitude and directional components.
 
@@ -125,11 +124,7 @@ The displacement vector is consequently evaluated in both magnitude and directio
 
 The uncertainty associated with the inter-epoch displacement estimates is evaluated through covariance propagation.
 
-Under the adopted assumption of statistical independence between epoch-specific coordinate solutions:
-
-\[
-\mathbf{C}_{d}=\mathbf{C}_{\mathrm{ref}}+\mathbf{C}_{\mathrm{new}}
-\]
+Under the adopted assumption of statistical independence between epoch-specific coordinate solutions
 
 The resulting displacement covariance matrix provides the stochastic basis for subsequent congruency assessment.
 
@@ -141,23 +136,17 @@ Statistical hypothesis testing is employed to investigate whether the estimated 
 
 The global test evaluates the displacement behaviour of the complete monitoring network through the quadratic form:
 
-\[
-T_g=\mathbf{d}^{T}\mathbf{C}_{d}^{-1}\mathbf{d}
-\]
-
 The test considers 18 displacement components corresponding to the nine monitoring stations, with 18 degrees of freedom.
 
 **Point-wise congruency test**
 
-Individual monitoring stations are subsequently evaluated using their respective two-dimensional displacement vectors and corresponding \(2\times2\) displacement covariance submatrices.
+Individual monitoring stations are subsequently evaluated using their respective two-dimensional displacement vectors and corresponding displacement covariance submatrices.
 
 Each point-wise test is evaluated with two degrees of freedom.
 
 Both assessments employ a significance level of:
 
-\[
-\alpha=0.05
-\]
+alpha=0.05
 
 The resulting test statistics are evaluated against their respective chi-square critical values, with corresponding p-values also computed.
 
