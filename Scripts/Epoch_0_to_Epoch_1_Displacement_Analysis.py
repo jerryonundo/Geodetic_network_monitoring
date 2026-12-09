@@ -1,6 +1,5 @@
 # ================================================================
 # EPOCH 0 TO EPOCH 1: DISPLACEMENT AND CONGRUENCY INVESTIGATION
-# Reads existing adjustment workbooks; does not modify them.
 # ================================================================
 
 import os
@@ -134,8 +133,6 @@ merged.to_csv(csv_path, index=False)
 print(f"Displacement results saved to: {csv_path}")
 
 # ------------------------- GLOBAL CONGRUENCY -----------------------
-# Assumption retained from the supplied workflow: epoch estimates are
-# independent, so displacement covariance is the sum of epoch covariances.
 Cov_d = cov_ref_reduced + cov_new_reduced
 
 d = []
