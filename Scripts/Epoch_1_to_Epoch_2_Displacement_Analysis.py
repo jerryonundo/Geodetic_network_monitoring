@@ -1,335 +1,267 @@
+# ================================================================
+# EPOCH 1 TO EPOCH 2: DISPLACEMENT AND CONGRUENCY INVESTIGATION
+# ================================================================
+
+import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+import matplotlib.patches as patches
 from matplotlib.lines import Line2D
-from pathlib import Path
 from scipy.stats import chi2
 
-# ============================================================
-# PROJECT DIRECTORIES
-# ============================================================
+# --------------------------- USER PATHS ---------------------------
+PROJECT_DIR = r"C:\Users\cw_21\OneDrive\Desktop\Projects\GEODESY\Deformation"
+EPOCH_1_WORKBOOK = os.path.join(PROJECT_DIR, "Outputs", "Epoch_1", "Epoch_1_Adjustment_Results.xlsx")
+EPOCH_2_WORKBOOK = os.path.join(PROJECT_DIR, "Outputs", "Epoch_2", "Epoch_2_Adjustment_Results.xlsx")
+OUTPUT_DIR = os.path.join(PROJECT_DIR, "Outputs", "Displacement_Epoch_1_to_Epoch_2")
+os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-PROJECT_DIR = Path(
-    r"C:\Users\cw_21\OneDrive\Desktop\Projects\GEODESY\Deformation"
-)
+REF_X_COL, REF_Y_COL = "X_1", "Y_1"
+NEW_X_COL, NEW_Y_COL = "X_2", "Y_2"
 
-EPOCH_1_FILE = (
-    PROJECT_DIR / "Outputs" / "Epoch_1"
-    / "Epoch_1_Adjustment_Results.xlsx"
-)
-EPOCH_2_FILE = (
-    PROJECT_DIR / "Outputs" / "Epoch_2"
-    / "Epoch_2_Adjustment_Results.xlsx"
-)
+fixed_points = [1, 4, 11]
+alpha = 0.05
+scale_factor = 200
 
-OUTPUT_DIR = PROJECT_DIR / "Outputs" / "Displacement_Epoch_1_to_Epoch_2"
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+# ----------------------- COLUMN IDENTIFICATION --------------------
+def find_column(df, candidates, description):
+    normalized = {str(c).strip().lower().replace(" ", "_"): c for c in df.columns}
+    for candidate in candidates:
+        key = candidate.strip().lower().replace(" ", "_")
+        if key in normalized:
+            return normalized[key]
+    raise KeyError(
+        f"Could not identify {description}. Available columns: {list(df.columns)}\n"
+        f"Expected one of: {candidates}"
+    )
 
-OUTPUT_CSV = OUTPUT_DIR / "displacement_results.csv"
-OUTPUT_EXCEL = OUTPUT_DIR / "congruency_test_results.xlsx"
-OUTPUT_TEST_PLOT = OUTPUT_DIR / "congruency_bar.png"
-OUTPUT_VECTOR_PLOT = OUTPUT_DIR / "displacement_vectors.png"
 
-# ============================================================
-# ANALYSIS PARAMETERS
-# ============================================================
+def read_adjusted_coordinates(workbook, epoch_label, x_col, y_col):
 
-FIXED_POINTS = [1, 4, 11]
-ALPHA = 0.05
-SCALE_FACTOR = 200
-
-# ============================================================
-# READ ADJUSTED COORDINATES
-# ============================================================
-
-def read_coordinates(file_path, x_column, y_column):
-    df = pd.read_excel(file_path, sheet_name="Adjusted_Coordinates")
+    df = pd.read_excel(workbook, sheet_name="Adjusted_Coordinates")
     df.columns = df.columns.astype(str).str.strip()
 
-    result = df[["Point", x_column, y_column]].copy()
-    result.columns = ["Point", "X", "Y"]
-    result = result.apply(pd.to_numeric, errors="raise")
+    point_col = find_column(
+        df, ["Point", "Point_ID", "Station"], "point identifier"
+    )
+
+    missing = [c for c in [x_col, y_col] if c not in df.columns]
+    if missing:
+        raise ValueError(f"Missing columns in {workbook}: {missing}")
+
+    result = df[[point_col, x_col, y_col]].copy()
+    result.columns = ["Point", f"X_{epoch_label}", f"Y_{epoch_label}"]
+
+    result["Point"] = pd.to_numeric(result["Point"], errors="raise")
+
+    for col in [f"X_{epoch_label}", f"Y_{epoch_label}"]:
+        result[col] = pd.to_numeric(result[col], errors="raise")
+
+    if result.isnull().any().any():
+        raise ValueError(f"Missing values in {workbook}")
+
+    if result["Point"].duplicated().any():
+        raise ValueError(f"Duplicate point identifiers in {workbook}")
 
     return result.sort_values("Point").reset_index(drop=True)
+def read_covariance(workbook, epoch_label, points, fixed_points):
+    sheet_name = "Coordinate_Covariance"
+    try:
+        df = pd.read_excel(workbook, sheet_name=sheet_name, index_col=0)
+    except ValueError as exc:
+        available = pd.ExcelFile(workbook).sheet_names
+        raise ValueError(
+            f"{epoch_label} workbook must contain '{sheet_name}'. "
+            f"Available sheets: {available}. Do not use Parameter_Covariance, "
+            "because it also contains station-orientation parameters."
+        ) from exc
 
+    df.index = df.index.astype(str).str.strip()
+    df.columns = df.columns.astype(str).str.strip()
 
-def read_covariance(file_path):
-    raw = pd.read_excel(
-        file_path, sheet_name="Covariance_Matrix", header=None
-    )
+    coordinate_labels = [
+        f"P{int(point)}_{axis}"
+        for point in points if point not in fixed_points
+        for axis in ("X", "Y")
+    ]
 
-    # The covariance worksheet contains labels around the numeric matrix.
-    for start_row, start_col in ((1, 1), (1, 0), (0, 1), (0, 0)):
-        candidate = raw.iloc[start_row:, start_col:].apply(
-            pd.to_numeric, errors="coerce"
-        ).dropna(axis=0, how="all").dropna(axis=1, how="all")
+    missing_rows = [label for label in coordinate_labels if label not in df.index]
+    missing_columns = [label for label in coordinate_labels if label not in df.columns]
+    if missing_rows or missing_columns:
+        raise ValueError(
+            f"{epoch_label} Coordinate_Covariance does not contain the expected "
+            f"coordinate labels. Missing rows: {missing_rows}; "
+            f"missing columns: {missing_columns}."
+        )
 
-        if candidate.shape == (18, 18) and candidate.notna().all().all():
-            return candidate.to_numpy(dtype=float)
+    df = df.loc[coordinate_labels, coordinate_labels]
+    df = df.apply(pd.to_numeric, errors="raise")
+    matrix = df.to_numpy(dtype=float)
 
+    if matrix.shape[0] != matrix.shape[1] or not np.all(np.isfinite(matrix)):
+        raise ValueError(f"{epoch_label} coordinate covariance matrix is not a finite square matrix.")
+    if not np.allclose(matrix, matrix.T, rtol=1e-8, atol=1e-12):
+        raise ValueError(f"{epoch_label} coordinate covariance matrix is not symmetric.")
+
+    return matrix
+
+# ---------------------------- READ DATA ----------------------------
+for path in [EPOCH_1_WORKBOOK, EPOCH_2_WORKBOOK]:
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"Required adjustment workbook not found: {path}")
+
+ref = read_adjusted_coordinates(EPOCH_1_WORKBOOK, "ref", REF_X_COL, REF_Y_COL)
+new = read_adjusted_coordinates(EPOCH_2_WORKBOOK, "new", NEW_X_COL, NEW_Y_COL)
+
+if set(ref["Point"]) != set(new["Point"]):
+    raise ValueError("Epoch 1 and Epoch 2 do not contain identical point identifiers.")
+
+merged = ref.merge(new, on="Point", how="inner", validate="one_to_one")
+unique_points = merged["Point"].tolist()
+non_fixed_points = [pt for pt in unique_points if pt not in fixed_points]
+
+cov_ref_reduced = read_covariance(
+    EPOCH_1_WORKBOOK, "Epoch 1", unique_points, fixed_points
+)
+cov_new_reduced = read_covariance(
+    EPOCH_2_WORKBOOK, "Epoch 2", unique_points, fixed_points
+)
+
+if cov_ref_reduced.shape != cov_new_reduced.shape:
     raise ValueError(
-        f"Could not read the 18 x 18 covariance matrix from {file_path.name}."
+        f"Epoch coordinate covariance dimensions differ: "
+        f"{cov_ref_reduced.shape} vs {cov_new_reduced.shape}."
     )
 
+# ---------------------- DISPLACEMENT COMPUTATIONS ------------------
+merged["dX"] = merged["X_new"] - merged["X_ref"]
+merged["dY"] = merged["Y_new"] - merged["Y_ref"]
+merged["2D_Displacement"] = np.sqrt(merged["dX"] ** 2 + merged["dY"] ** 2)
 
-# ============================================================
-# LOAD EPOCH RESULTS
-# ============================================================
+csv_path = os.path.join(OUTPUT_DIR, "displacement_results.csv")
+merged.to_csv(csv_path, index=False)
+print(f"Displacement results saved to: {csv_path}")
 
-epoch_1 = read_coordinates(EPOCH_1_FILE, "X_1", "Y_1")
-epoch_2 = read_coordinates(EPOCH_2_FILE, "X_2", "Y_2")
+# ------------------------- GLOBAL CONGRUENCY -----------------------
+Cov_d = cov_ref_reduced + cov_new_reduced
 
-cov_1 = read_covariance(EPOCH_1_FILE)
-cov_2 = read_covariance(EPOCH_2_FILE)
+d = []
+for pt in non_fixed_points:
+    row = merged.loc[merged["Point"] == pt].iloc[0]
+    d.extend([row["dX"], row["dY"]])
+d = np.asarray(d, dtype=float).reshape(-1, 1)
 
-merged = epoch_1.merge(
-    epoch_2, on="Point", suffixes=("_1", "_2"), validate="one_to_one"
-).sort_values("Point").reset_index(drop=True)
+try:
+    T_global = float((d.T @ np.linalg.solve(Cov_d, d))[0, 0])
+except np.linalg.LinAlgError as exc:
+    raise np.linalg.LinAlgError("Displacement covariance matrix is singular; congruency test cannot be evaluated.") from exc
 
-monitoring_points = [
-    point for point in merged["Point"]
-    if point not in FIXED_POINTS
-]
+df_global = len(d)
+p_value_global = float(chi2.sf(T_global, df_global))
+critical_value_global = float(chi2.ppf(1 - alpha, df_global))
+global_result = "Congruent" if T_global <= critical_value_global else "Non Congruent"
 
-# ============================================================
-# DISPLACEMENT COMPUTATION
-# ============================================================
-
-merged["dX"] = merged["X_2"] - merged["X_1"]
-merged["dY"] = merged["Y_2"] - merged["Y_1"]
-merged["2D_Displacement"] = np.hypot(merged["dX"], merged["dY"])
-merged["Point_Type"] = np.where(
-    merged["Point"].isin(FIXED_POINTS), "Fixed Datum", "Monitoring Point"
-)
-
-merged.to_csv(OUTPUT_CSV, index=False)
-
-# ============================================================
-# DISPLACEMENT COVARIANCE
-# ============================================================
-
-# Assumption: coordinate estimates from the two epochs are independent.
-Cov_d = cov_1 + cov_2
-
-# ============================================================
-# FORM MONITORING DISPLACEMENT VECTOR
-# ============================================================
-
-displacement = (
-    merged.set_index("Point")
-    .loc[monitoring_points, ["dX", "dY"]]
-    .to_numpy()
-    .reshape(-1, 1)
-)
-
-# ============================================================
-# GLOBAL CONGRUENCY TEST
-# ============================================================
-
-global_statistic = float(
-    (displacement.T @ np.linalg.solve(Cov_d, displacement))[0, 0]
-)
-global_df = displacement.shape[0]
-global_critical = chi2.ppf(1 - ALPHA, global_df)
-global_p_value = chi2.sf(global_statistic, global_df)
-global_result = (
-    "Congruent"
-    if global_statistic <= global_critical
-    else "Non Congruent"
-)
-
-print("\nGLOBAL CONGRUENCY TEST: EPOCH 1 TO EPOCH 2")
-print(f"Significance level: {ALPHA}")
-print(f"Degrees of freedom: {global_df}")
-print(f"Test statistic: {global_statistic:.6f}")
-print(f"Critical value: {global_critical:.6f}")
-print(f"P-value: {global_p_value:.8f}")
+print("\nGLOBAL CONGRUENCY TEST")
+print(f"Test Statistic: {T_global:.6f}")
+print(f"Degrees of Freedom: {df_global}")
+print(f"Critical Value (alpha={alpha}): {critical_value_global:.6f}")
+print(f"P-value: {p_value_global:.8g}")
 print(f"Result: {global_result}")
 
-# ============================================================
-# POINT-WISE CONGRUENCY TEST
-# ============================================================
-
-critical_value_point = chi2.ppf(1 - ALPHA, 2)
+# -------------------------- POINT-WISE TEST ------------------------
 point_results = []
-
-for index, point in enumerate(monitoring_points):
-    d_i = displacement[2 * index:2 * index + 2]
-    cov_i = Cov_d[2 * index:2 * index + 2, 2 * index:2 * index + 2]
-
-    statistic = float((d_i.T @ np.linalg.solve(cov_i, d_i))[0, 0])
-    p_value = chi2.sf(statistic, 2)
-    magnitude = float(np.linalg.norm(d_i))
-    significant = statistic > critical_value_point
-
+for i, pt in enumerate(non_fixed_points):
+    d_i = d[2 * i:2 * i + 2]
+    cov_d_i = Cov_d[2 * i:2 * i + 2, 2 * i:2 * i + 2]
+    T_i = float((d_i.T @ np.linalg.solve(cov_d_i, d_i))[0, 0])
+    p_value_i = float(chi2.sf(T_i, 2))
+    critical_value_i = float(chi2.ppf(1 - alpha, 2))
+    significant = bool(T_i > critical_value_i)
     point_results.append({
-        "Point": point,
+        "Point": pt,
         "dX": float(d_i[0, 0]),
         "dY": float(d_i[1, 0]),
-        "2D_Displacement": magnitude,
-        "Test_Statistic": statistic,
-        "P_value": p_value,
-        "Critical_Value": critical_value_point,
+        "2D_Displacement": float(np.hypot(d_i[0, 0], d_i[1, 0])),
+        "Test_Statistic": T_i,
+        "P_value": p_value_i,
+        "Critical_Value": critical_value_i,
         "Significant": significant,
-        "Decision": "Significant" if significant else "Not Significant"
+        "Result": "Significant displacement" if significant else "No significant displacement"
     })
 
-pointwise_df = pd.DataFrame(point_results)
-print("\nPOINT-WISE CONGRUENCY RESULTS")
-print(pointwise_df.to_string(index=False))
+results_df = pd.DataFrame(point_results)
+print("\nPOINT-WISE CONGRUENCY TEST")
+print(results_df.to_string(index=False))
 
-# ============================================================
-# PREPARE EXPORT TABLES
-# ============================================================
+# --------------------------- EXPORT RESULTS ------------------------
+with pd.ExcelWriter(os.path.join(OUTPUT_DIR, "congruency_test_results.xlsx"), engine="openpyxl") as writer:
+    results_df.to_excel(writer, sheet_name="Point_Wise_Tests", index=False)
+    pd.DataFrame([{
+        "Test_Statistic": T_global,
+        "Degrees_of_Freedom": df_global,
+        "Critical_Value": critical_value_global,
+        "P_value": p_value_global,
+        "Significance_Level": alpha,
+        "Result": global_result
+    }]).to_excel(writer, sheet_name="Global_Test", index=False)
+    pd.DataFrame(Cov_d).to_excel(writer, sheet_name="Displacement_Covariance", index=False)
 
-global_df = pd.DataFrame([{
-    "Reference_Epoch": "Epoch 1",
-    "Comparison_Epoch": "Epoch 2",
-    "Test_Statistic": global_statistic,
-    "Degrees_of_Freedom": global_df,
-    "Critical_Value": global_critical,
-    "P_value": global_p_value,
-    "Significance_Level": ALPHA,
-    "Result": global_result
-}])
+# -------------------------- BAR GRAPH ------------------------------
+test_names = [f"Point {pt}" for pt in non_fixed_points]
+test_statistics = results_df["Test_Statistic"].to_numpy()
+p_values = results_df["P_value"].to_numpy()
+x = np.arange(len(test_names))
+width = 0.35
 
-significance = pointwise_df[
-    ["Point", "Test_Statistic", "P_value", "Significant", "Decision"]
-]
-displacement_results = merged.merge(significance, on="Point", how="left")
-displacement_results["Decision"] = displacement_results["Decision"].fillna(
-    "Fixed Datum"
-)
-displacement_results["Significant"] = (
-    displacement_results["Significant"].fillna(False).astype(bool)
-)
-
-covariance_labels = [
-    f"P{point}_{axis}"
-    for point in monitoring_points
-    for axis in ("X", "Y")
-]
-covariance_df = pd.DataFrame(
-    Cov_d, index=covariance_labels, columns=covariance_labels
-)
-covariance_df.index.name = "Coordinate_Component"
-
-with pd.ExcelWriter(OUTPUT_EXCEL, engine="openpyxl") as writer:
-    displacement_results.to_excel(
-        writer, sheet_name="Displacement_Results", index=False
-    )
-    pointwise_df.to_excel(
-        writer, sheet_name="Point_Wise_Tests", index=False
-    )
-    global_df.to_excel(writer, sheet_name="Global_Test", index=False)
-    covariance_df.to_excel(
-        writer, sheet_name="Displacement_Covariance"
-    )
-
-# ============================================================
-# POINT-WISE CONGRUENCY PLOT
-# ============================================================
-
-fig, ax = plt.subplots(figsize=(11, 7))
-positions = np.arange(len(pointwise_df))
-colors = [
-    "red" if significant else "steelblue"
-    for significant in pointwise_df["Significant"]
-]
-
-ax.bar(
-    positions,
-    pointwise_df["Test_Statistic"],
-    color=colors,
-    width=0.65
-)
-ax.axhline(
-    critical_value_point,
-    color="black",
-    linestyle="--",
-    linewidth=1.5,
-    label=f"Critical value = {critical_value_point:.3f}"
-)
-ax.set_xticks(positions)
-ax.set_xticklabels(
-    [f"Point {point}" for point in monitoring_points],
-    rotation=35,
-    ha="right"
-)
-ax.set_title("Point-Wise Congruency Test: Epoch 1 to Epoch 2")
+fig, ax = plt.subplots(figsize=(11, 6))
+ax.bar(x - width / 2, test_statistics, width, label="Test Statistic")
+ax.bar(x + width / 2, p_values, width, label="P-value")
 ax.set_xlabel("Monitoring Points")
-ax.set_ylabel("Test Statistic")
-ax.grid(axis="y", linestyle="--", alpha=0.5)
+ax.set_ylabel("Value")
+ax.set_xticks(x)
+ax.set_xticklabels(test_names, rotation=45, ha="right")
+ax.axhline(y=float(chi2.ppf(1 - alpha, 2)), linestyle="--", label="Point-wise critical value")
+ax.set_title("Epoch 1 to Epoch 2: Point-wise Congruency Tests")
 ax.legend()
+ax.grid(True, axis="y", linestyle="--", alpha=0.6)
 plt.tight_layout()
-fig.savefig(OUTPUT_TEST_PLOT, dpi=300, bbox_inches="tight")
-
-# ============================================================
-# DISPLACEMENT VECTOR PLOT
-# ============================================================
-
-fig, ax = plt.subplots(figsize=(12, 10))
-
-for _, row in displacement_results.iterrows():
-    point = row["Point"]
-    x, y = row["X_1"], row["Y_1"]
-
-    if point in FIXED_POINTS:
-        ax.scatter(
-            x, y, marker="s", s=100, facecolors="none",
-            edgecolors="black", linewidths=1.8, zorder=3
-        )
-        color = "black"
-    else:
-        color = "red" if row["Significant"] else "blue"
-        ax.scatter(x, y, color="black", s=25, zorder=3)
-        ax.annotate(
-            "",
-            xy=(x + row["dX"] * SCALE_FACTOR,
-                y + row["dY"] * SCALE_FACTOR),
-            xytext=(x, y),
-            arrowprops=dict(
-                arrowstyle="->", color=color,
-                linewidth=1.8, mutation_scale=12
-            )
-        )
-
-    ax.annotate(
-        f"P{int(point)}", (x, y),
-        xytext=(5, 5), textcoords="offset points", fontsize=9
-    )
-
-legend_elements = [
-    Line2D([0], [0], color="red", lw=2,
-           label="Significant Displacement"),
-    Line2D([0], [0], color="blue", lw=2,
-           label="Non-significant Displacement"),
-    Line2D([0], [0], marker="s", color="black",
-           markerfacecolor="none", linestyle="None",
-           markersize=9, label="Fixed Datum Point")
-]
-ax.legend(handles=legend_elements)
-ax.set_title(
-    f"Displacement Vectors: Epoch 1 to Epoch 2 "
-    f"(Scale Factor ×{SCALE_FACTOR})"
-)
-ax.set_xlabel("X Coordinate (m)")
-ax.set_ylabel("Y Coordinate (m)")
-ax.grid(True, linestyle="--", alpha=0.6)
-ax.set_aspect("equal", adjustable="datalim")
-plt.tight_layout()
-fig.savefig(OUTPUT_VECTOR_PLOT, dpi=300, bbox_inches="tight")
-
+plt.savefig(os.path.join(OUTPUT_DIR, "congruency_bar.png"), dpi=300)
 plt.show()
 
-# ============================================================
-# FINAL SUMMARY
-# ============================================================
+# ----------------------- DISPLACEMENT VECTORS ----------------------
+fig, ax = plt.subplots(figsize=(12, 10))
+for _, row in merged.iterrows():
+    x0, y0, pt = row["X_ref"], row["Y_ref"], row["Point"]
+    if pt in fixed_points:
+        ax.add_patch(patches.Rectangle((x0 - 0.25, y0 - 0.25), 0.5, 0.5,
+                                       linewidth=2, edgecolor="black", facecolor="none"))
+        ax.text(x0 + 0.3, y0 + 0.3, f"P{int(pt)}", fontsize=9, color="black")
+    else:
+        result = results_df.loc[results_df["Point"] == pt].iloc[0]
+        color = "red" if result["Significant"] else "blue"
+        ax.plot(x0, y0, "ko", markersize=4)
+        ax.text(x0 + 0.5, y0 + 0.5, f"P{int(pt)}", fontsize=9)
+        # Display displacement vectors using the stated scale factor.
+        ax.annotate("", xy=(x0 + row["dX"] * scale_factor,
+                             y0 + row["dY"] * scale_factor),
+                    xytext=(x0, y0),
+                    arrowprops=dict(arrowstyle="->", color=color, linewidth=1.8))
 
-print("\nEPOCH 1 TO EPOCH 2 ANALYSIS COMPLETED")
-print(f"Global congruency: {global_result}")
-print(
-    "Significant monitoring points:",
-    pointwise_df.loc[pointwise_df["Significant"], "Point"].tolist()
-)
-print(f"\nOutputs saved in: {OUTPUT_DIR}")
+legend_elements = [
+    Line2D([0], [0], color="red", lw=2, label="Significant Displacement"),
+    Line2D([0], [0], color="blue", lw=2, label="Non-significant Displacement"),
+    patches.Patch(facecolor="none", edgecolor="black", label="Fixed Point")
+]
+ax.legend(handles=legend_elements, loc="upper right")
+ax.set_title(f"Epoch 1 to Epoch 2 Displacement Vectors (Scaled x{scale_factor})")
+ax.set_xlabel("X (m)")
+ax.set_ylabel("Y (m)")
+ax.grid(True)
+ax.axis("equal")
+plt.tight_layout()
+plt.savefig(os.path.join(OUTPUT_DIR, "displacement_vectors.png"), dpi=300)
+plt.show()
+
+print("\nANALYSIS COMPLETE")
+print(f"All Epoch 1 to Epoch 2 outputs saved in: {OUTPUT_DIR}")

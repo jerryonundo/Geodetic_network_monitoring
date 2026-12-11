@@ -17,6 +17,9 @@ EPOCH_1_WORKBOOK = os.path.join(PROJECT_DIR, "Outputs", "Epoch_1", "Epoch_1_Adju
 OUTPUT_DIR = os.path.join(PROJECT_DIR, "Outputs", "Displacement_Epoch_0_to_Epoch_1")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
+REF_X_COL, REF_Y_COL = "X_ref", "Y_ref"
+NEW_X_COL, NEW_Y_COL = "X_1", "Y_1"
+
 fixed_points = [1, 4, 11]
 alpha = 0.05
 scale_factor = 200
@@ -34,39 +37,73 @@ def find_column(df, candidates, description):
     )
 
 
-def read_adjusted_coordinates(workbook, epoch_label):
+def read_adjusted_coordinates(workbook, epoch_label, x_col, y_col):
+
     df = pd.read_excel(workbook, sheet_name="Adjusted_Coordinates")
-    point_col = find_column(df, ["Point", "Point_ID", "Station"], "point identifier")
-    x_col = find_column(df, ["X_adjusted", "X_adj", "X_new", "X"], "adjusted X coordinate")
-    y_col = find_column(df, ["Y_adjusted", "Y_adj", "Y_new", "Y"], "adjusted Y coordinate")
+    df.columns = df.columns.astype(str).str.strip()
+
+    point_col = find_column(
+        df, ["Point", "Point_ID", "Station"], "point identifier"
+    )
+
+    missing = [c for c in [x_col, y_col] if c not in df.columns]
+    if missing:
+        raise ValueError(f"Missing columns in {workbook}: {missing}")
+
     result = df[[point_col, x_col, y_col]].copy()
     result.columns = ["Point", f"X_{epoch_label}", f"Y_{epoch_label}"]
+
     result["Point"] = pd.to_numeric(result["Point"], errors="raise")
-    result = result.sort_values("Point").reset_index(drop=True)
-    return result
 
+    for col in [f"X_{epoch_label}", f"Y_{epoch_label}"]:
+        result[col] = pd.to_numeric(result[col], errors="raise")
 
-def read_covariance(workbook, epoch_label):
-    # The adjustment output stores the unknown-coordinate covariance matrix
-    # on the Covariance_Matrix sheet. The first column is its row index.
-    df = pd.read_excel(workbook, sheet_name="Covariance_Matrix", index_col=0)
-    df = df.loc[:, ~df.columns.astype(str).str.startswith("Unnamed")]
-    df = df.apply(pd.to_numeric, errors="coerce")
-    df = df.dropna(axis=0, how="all").dropna(axis=1, how="all")
-    if df.shape[0] != df.shape[1]:
-        # Fallback for a sheet exported without an explicit index column.
-        raw = pd.read_excel(workbook, sheet_name="Covariance_Matrix")
-        raw = raw.loc[:, ~raw.columns.astype(str).str.startswith("Unnamed")]
-        raw = raw.apply(pd.to_numeric, errors="coerce").dropna(axis=0, how="all").dropna(axis=1, how="all")
-        df = raw
-    if df.shape[0] != df.shape[1]:
+    if result.isnull().any().any():
+        raise ValueError(f"Missing values in {workbook}")
+
+    if result["Point"].duplicated().any():
+        raise ValueError(f"Duplicate point identifiers in {workbook}")
+
+    return result.sort_values("Point").reset_index(drop=True)
+def read_covariance(workbook, epoch_label, points, fixed_points):
+    sheet_name = "Coordinate_Covariance"
+    try:
+        df = pd.read_excel(workbook, sheet_name=sheet_name, index_col=0)
+    except ValueError as exc:
+        available = pd.ExcelFile(workbook).sheet_names
         raise ValueError(
-            f"{epoch_label} covariance matrix is not square after reading: {df.shape}. "
-            "Check the Covariance_Matrix sheet layout."
+            f"{epoch_label} workbook must contain '{sheet_name}'. "
+            f"Available sheets: {available}. Do not use Parameter_Covariance, "
+            "because it also contains station-orientation parameters."
+        ) from exc
+
+    df.index = df.index.astype(str).str.strip()
+    df.columns = df.columns.astype(str).str.strip()
+
+    coordinate_labels = [
+        f"P{int(point)}_{axis}"
+        for point in points if point not in fixed_points
+        for axis in ("X", "Y")
+    ]
+
+    missing_rows = [label for label in coordinate_labels if label not in df.index]
+    missing_columns = [label for label in coordinate_labels if label not in df.columns]
+    if missing_rows or missing_columns:
+        raise ValueError(
+            f"{epoch_label} Coordinate_Covariance does not contain the expected "
+            f"coordinate labels. Missing rows: {missing_rows}; "
+            f"missing columns: {missing_columns}."
         )
+
+    df = df.loc[coordinate_labels, coordinate_labels]
+    df = df.apply(pd.to_numeric, errors="raise")
     matrix = df.to_numpy(dtype=float)
-    if not np.all(np.isfinite(matrix)):
-        raise ValueError(f"{epoch_label} covariance matrix contains non-numeric or missing values.")
+
+    if matrix.shape[0] != matrix.shape[1] or not np.all(np.isfinite(matrix)):
+        raise ValueError(f"{epoch_label} coordinate covariance matrix is not a finite square matrix.")
+    if not np.allclose(matrix, matrix.T, rtol=1e-8, atol=1e-12):
+        raise ValueError(f"{epoch_label} coordinate covariance matrix is not symmetric.")
+
     return matrix
 
 # ---------------------------- READ DATA ----------------------------
@@ -74,8 +111,8 @@ for path in [EPOCH_0_WORKBOOK, EPOCH_1_WORKBOOK]:
     if not os.path.isfile(path):
         raise FileNotFoundError(f"Required adjustment workbook not found: {path}")
 
-ref = read_adjusted_coordinates(EPOCH_0_WORKBOOK, "ref")
-new = read_adjusted_coordinates(EPOCH_1_WORKBOOK, "new")
+ref = read_adjusted_coordinates(EPOCH_0_WORKBOOK, "ref", REF_X_COL, REF_Y_COL)
+new = read_adjusted_coordinates(EPOCH_1_WORKBOOK, "new", NEW_X_COL, NEW_Y_COL)
 
 if set(ref["Point"]) != set(new["Point"]):
     raise ValueError("Epoch 0 and Epoch 1 do not contain identical point identifiers.")
@@ -84,44 +121,18 @@ merged = ref.merge(new, on="Point", how="inner", validate="one_to_one")
 unique_points = merged["Point"].tolist()
 non_fixed_points = [pt for pt in unique_points if pt not in fixed_points]
 
-cov_ref = read_covariance(EPOCH_0_WORKBOOK, "Epoch 0")
-cov_new = read_covariance(EPOCH_1_WORKBOOK, "Epoch 1")
+cov_ref_reduced = read_covariance(
+    EPOCH_0_WORKBOOK, "Epoch 0", unique_points, fixed_points
+)
+cov_new_reduced = read_covariance(
+    EPOCH_1_WORKBOOK, "Epoch 1", unique_points, fixed_points
+)
 
-# The covariance matrices are for the 18 unknown coordinate components.
-# Construct the coordinate-component ordering from the point order in the
-# adjusted-coordinate tables, excluding the three fixed datum points.
-point_index_map = {pt: i for i, pt in enumerate(unique_points)}
-unknown_component_positions = []
-for pt in non_fixed_points:
-    idx = point_index_map[pt]
-    unknown_component_positions.extend([2 * idx, 2 * idx + 1])
-
-# Convert full point-component positions to positions in the reduced
-# unknown-coordinate covariance matrix (the fixed points are omitted).
-all_unknown_positions = []
-for pt in unique_points:
-    if pt not in fixed_points:
-        idx = point_index_map[pt]
-        all_unknown_positions.extend([2 * idx, 2 * idx + 1])
-
-# Adjustment covariance matrices are ordered by the unknown coordinate
-# components. This mapping assumes the same point order as the adjustment.
-if cov_ref.shape != (len(all_unknown_positions), len(all_unknown_positions)):
+if cov_ref_reduced.shape != cov_new_reduced.shape:
     raise ValueError(
-        f"Epoch 0 covariance dimensions {cov_ref.shape} do not match the expected "
-        f"{len(all_unknown_positions)} unknown coordinate components."
+        f"Epoch coordinate covariance dimensions differ: "
+        f"{cov_ref_reduced.shape} vs {cov_new_reduced.shape}."
     )
-if cov_new.shape != cov_ref.shape:
-    raise ValueError(f"Epoch covariance dimensions differ: {cov_ref.shape} vs {cov_new.shape}.")
-
-# Build reduced covariance matrices in the order of non-fixed_points.
-reduced_positions = []
-for pt in non_fixed_points:
-    k = all_unknown_positions.index(2 * point_index_map[pt])
-    reduced_positions.extend([k, k + 1])
-
-cov_ref_reduced = cov_ref[np.ix_(reduced_positions, reduced_positions)]
-cov_new_reduced = cov_new[np.ix_(reduced_positions, reduced_positions)]
 
 # ---------------------- DISPLACEMENT COMPUTATIONS ------------------
 merged["dX"] = merged["X_new"] - merged["X_ref"]
