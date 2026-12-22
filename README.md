@@ -1,171 +1,284 @@
 # Computational Assessment of Geodetic Network Adjustment and Displacement Estimation for Two-Dimensional Deformation Monitoring
+
 ## 1. Project Overview
 
-This project presents a computational investigation of a two-dimensional geodetic network subjected to multi-epoch adjustment and deformation analysis. The implementation integrates constrained parametric least-squares estimation, stochastic modelling, variance–covariance analysis, statistical hypothesis testing and inter-epoch coordinate comparison within a Python-based computational framework.
+This project presents a Python-based computational workflow for adjusting a two-dimensional geodetic control network and assessing its temporal stability across three observation epochs. The workflow combines constrained parametric least-squares adjustment, station-orientation estimation, stochastic weighting, residual and reliability assessment, coordinate covariance analysis, and inter-epoch network congruency testing.
 
-The investigation employs a controlled multi-epoch simulation environment to examine the behaviour of adjusted network coordinates under prescribed observation-error conditions. Subsequent epoch observations are generated using Gaussian-distributed random perturbations governed by specified instrumental precision parameters. The resulting observation datasets are independently processed to derive adjusted coordinates, residuals, covariance information and associated statistical measures.
+The study network contains twelve stations. Points 1, 4 and 11 define the fixed datum, while the remaining nine stations are treated as monitoring points. Direction observations are recorded from five occupied instrument stations, with a local reference direction set to zero at each setup. The adjustment estimates a separate orientation parameter for each occupied station rather than assuming that the local instrument reference direction is aligned with the coordinate-system axis.
 
-Particular emphasis is placed on evaluating the statistical consistency of the adjustment results through a posteriori variance-factor estimation, residual assessment and global chi-square hypothesis testing. Statistical test outcomes, including instances of rejection, are retained as part of the computational findings and considered when interpreting the reliability of the derived coordinate estimates.
+The same adjustment configuration and stochastic assumptions are applied to Epochs 0, 1 and 2. The adjusted coordinates and coordinate covariance matrices are then used in three pairwise comparisons:
 
-The adjusted coordinates are subsequently utilised in inter-epoch displacement analysis to investigate horizontal positional changes, displacement magnitudes, propagated uncertainties and the geometric stability of the monitoring network.
+- Epoch 0–Epoch 1
+- Epoch 1–Epoch 2
+- Epoch 0–Epoch 2
 
-The project therefore considers both the computational determination of coordinate deformation and the statistical adequacy of the estimation framework supporting its interpretation.
+The principal finding is that all three epoch adjustments pass their global chi-square tests, all three pairwise global congruency tests retain the null hypothesis of network congruency, and no monitoring station exhibits statistically significant displacement at the 5% point-wise significance level.
 
-## 2.Aim and Objectives
+## 2. Project Objectives
 
-### 2.1. Overall Aim
+1. Formulate direction and distance observation equations for a constrained two-dimensional geodetic network.
+2. Estimate station coordinates and occupied-station orientation parameters using iterative weighted least squares.
+3. Evaluate the internal statistical consistency of each epoch adjustment using a global chi-square test.
+4. Assess coordinate precision, covariance information, confidence ellipses and individual observation reliability.
+5. Calculate horizontal coordinate differences between the three observation epochs.
+6. Evaluate global network congruency and point-wise displacement significance for each epoch pair.
 
-To computationally investigate the adjustment, statistical assessment and inter-epoch displacement estimation of a two-dimensional geodetic network under simulated observation-error conditions.
+## 3. Network Configuration and Observation Data
 
-### 2.2. Specific Objectives
+| Item | Configuration |
+|---|---:|
+| Total network stations | 12 |
+| Fixed datum stations | Points 1, 4 and 11 |
+| Monitoring stations | 9 |
+| Occupied instrument stations | 5 |
+| Direction observations per epoch | 49 |
+| Distance observations per epoch | 6 |
+| Total observations per epoch | 55 |
+| Free coordinate components | 18 |
+| Station orientation parameters | 5 |
+| Total estimated parameters | 23 |
+| Degrees of freedom | 32 |
 
-1. Establish a computational representation of a two-dimensional geodetic monitoring network and its observation configuration.
-2. Generate multi-epoch observation datasets incorporating Gaussian-distributed errors based on prescribed instrumental precision specifications.
-3. Perform independent network adjustments and derive adjusted coordinates, observation residuals and associated variance–covariance information.
-4. Evaluate the statistical consistency of the adjusted observation datasets through variance-factor assessment, global hypothesis testing and supplementary residual diagnostics.
-5. Determine inter-epoch coordinate displacement components and horizontal displacement magnitudes.
-6. Propagate coordinate uncertainties into displacement estimates and examine their statistical implications.
-7. Investigate inter-epoch network congruency and geometric stability while accounting for the outcomes of statistical model assessment.
-   
-## 3. Geodetic and Statistical Framework
+The direction readings are treated as observations associated with five local instrument orientations. The first reference sight at each occupied station has a recorded horizontal-circle reading of zero. These zero readings define the local direction reference; they do not imply that the instrument's orientation relative to the network coordinate system is zero. A separate orientation parameter is therefore estimated for each occupied station.
 
-The computational framework incorporates the following principal components:
-- Constrained parametric least-squares estimation: Determination of adjusted coordinate parameters subject to the adopted datum definition and fixed reference points.
-- Observation modelling: Incorporation of horizontal directions and linear distances into the network adjustment.
-- Stochastic modelling: Representation of observation precision through prescribed angular and linear standard deviations and corresponding weight matrices.
-- Residual analysis: Examination of post-adjustment observation discrepancies and their weighted statistical properties.
-- Variance-factor estimation: Computation and interpretation of the a posteriori variance factor.
-- Global model testing: Application of chi-square hypothesis testing to evaluate the consistency of the weighted residual sum of squares with the assumed stochastic model.
-- Variance–covariance propagation: Derivation and examination of coordinate cofactor and covariance matrices.
-- Precision assessment: Computation of coordinate standard deviations and confidence-region representations through error ellipses.
-- Inter-epoch deformation analysis: Estimation of coordinate differences, horizontal displacement vectors and displacement magnitudes.
-- Congruency assessment: Statistical comparison of adjusted network configurations across observation epochs.
-  
-## 4. Network Configuration and Simulation
+### Adopted a priori precision
 
-The investigation considers a two-dimensional geodetic network comprising 12 unique stations:
+| Observation type | Standard deviation |
+|---|---:|
+| Horizontal direction | 1 arcsecond = 4.848136811 × 10⁻⁶ rad |
+| Horizontal distance | 0.0005 m (0.5 mm) |
 
-[1, 2, 3, 4, 6, 7, 9, 10, 11, 12, 13, 14]
+The datum is held by fixing the X and Y coordinates of Points 1, 4 and 11 in each epoch adjustment.
 
-The datum is defined using three fixed reference stations:
+## 4. Methodology
 
-[1, 4, 11]
+### 4.1 Direction observation model
 
-The remaining nine stations constitute the coordinate parameters estimated during adjustment, corresponding to 18 unknown coordinate components.
+The direction observations are modelled using a station-specific orientation parameter:
 
-The reference observation configuration comprises horizontal direction and linear distance observations. The adopted instrumental precision specifications are incorporated into the stochastic model used for observation weighting.
+\[
+r_{ij}=\alpha_{ij}(X,Y)-\omega_i+\varepsilon_{ij}
+\]
 
-Subsequent epoch datasets are established through controlled simulation involving Gaussian-distributed random observation perturbations. The prescribed observation precisions provide the standard deviations governing the simulated angular and linear errors.
+where \(r_{ij}\) is the observed horizontal direction, \(\alpha_{ij}\) is the coordinate-derived azimuth from occupied station \(i\) to target \(j\), \(\omega_i\) is the orientation parameter for the occupied station, and \(\varepsilon_{ij}\) is the direction observation error.
 
-The simulation framework provides a controlled computational basis for examining coordinate estimation and inter-epoch positional changes. The simulated nature of the observations is distinguished from the statistical outcomes obtained after adjustment.
+### 4.2 Distance observation model
 
-## 5. Statistical Assessment
+Horizontal distances are represented by the planar baseline length:
 
-A central component of the investigation is the examination of the statistical adequacy of the adjusted observation datasets.
+\[
+s_{ij}=\sqrt{(X_j-X_i)^2+(Y_j-Y_i)^2}+\varepsilon_{s,ij}
+\]
 
-The global model test evaluates the weighted sum of squared residuals against the corresponding chi-square critical interval at the adopted significance level and degrees of freedom.
+where \(s_{ij}\) is the measured distance and \(\varepsilon_{s,ij}\) is its observation error.
 
-The resulting test decision is interpreted in relation to the assumed observation stochastic model. Rejection of the global hypothesis is retained and discussed rather than suppressed through retrospective alteration of the observation data or instrumental precision specifications.
+### 4.3 Iterative constrained least-squares adjustment
 
-Additional assessment considers residual characteristics, variance-factor estimates, covariance-matrix properties and the consistency of derived coordinate precision measures.
+Each epoch is independently adjusted using weighted least squares. The unknowns comprise eighteen free coordinate components and five station-orientation parameters. The three datum stations remain fixed throughout the solution.
 
-Importantly, Gaussian-distributed simulated observation errors do not, by themselves, guarantee acceptance of the global statistical test. The test outcome is therefore treated as an independent computational finding requiring interpretation.
+The observation equations are linearised about the current approximate parameters. Coordinate and orientation corrections are computed from the normal equations and applied iteratively until the adopted convergence criterion is satisfied. Each of the three supplied epoch adjustments converged in five iterations.
 
-## 6. Multi-Epoch Deformation Analysis
+The adjustment exports adjusted coordinates, residuals, station orientations, coordinate and parameter covariance information, standard deviations, 95% error-ellipse parameters, observation redundancy numbers, standardized residuals and iteration history.
 
-The deformation-monitoring component uses the adjusted coordinate estimates obtained from the respective observation epochs.
+### 4.4 Global adjustment validation
 
-The principal analytical quantities include:
-- Coordinate displacement components in the X and Y directions.
-- Horizontal displacement magnitude.
-- Displacement direction and vector representation.
-- Propagated displacement uncertainty.
-- Point-wise positional changes.
-- Inter-epoch congruency and network stability.
-The displacement analysis examines the spatial behaviour of the monitoring stations between successive observation epochs. Statistical interpretation considers the uncertainty associated with the adjusted coordinates and the implications of any rejected global model tests.
+The weighted residual sum is used as the global chi-square statistic:
 
-The distinction between estimated positional change, statistical significance and physical deformation is maintained throughout the interpretation.
+\[
+Q=\mathbf{v}^{T}\mathbf{W}\mathbf{v}
+\]
 
-## 7. Computational Implementation
+For 32 degrees of freedom and a 5% two-tailed test, the acceptance interval is 18.290765 to 49.480438. An epoch is considered statistically consistent with the adopted a priori stochastic model when its weighted residual sum lies within this interval.
 
-The project is implemented in Python using numerical, statistical and graphical computing libraries.
+### 4.5 Observation reliability
 
-Principal computational operations include:
-- Matrix-based least-squares estimation.
-- Design-matrix and observation-misclosure construction.
-- Weight-matrix formulation.
-- Normal-equation solution.
-- Residual and variance-factor computation.
-- Chi-square statistical testing.
-- Cofactor and covariance-matrix derivation.
-- Coordinate precision and error-ellipse computation.
-- Inter-epoch displacement estimation.
-- Congruency assessment.
-- Numerical result export and graphical visualisation.
-The implementation produces tabular computational results and graphical representations to support examination of the adjusted network configurations and their inter-epoch behaviour.
+Individual observations are assessed using redundancy numbers and a priori standardized residuals. A Bonferroni-adjusted procedure is used to account for testing multiple observations within an epoch. Reliability diagnostics are interpreted separately from the global adjustment test and the inter-epoch deformation tests.
 
-## 8. Repository Structure
+### 4.6 Inter-epoch displacement and congruency
+
+For each monitoring station, the coordinate displacement between epochs \(a\) and \(b\) is calculated as:
+
+\[
+\Delta X_i=X_{i,b}-X_{i,a},\qquad
+\Delta Y_i=Y_{i,b}-Y_{i,a}
+\]
+
+The horizontal displacement magnitude is:
+
+\[
+d_{2D,i}=\sqrt{(\Delta X_i)^2+(\Delta Y_i)^2}
+\]
+
+For the pairwise tests, the displacement covariance is formed as the sum of the two epoch coordinate covariance matrices:
+
+\[
+\mathbf{C}_{d}=\mathbf{C}_{a}+\mathbf{C}_{b}
+\]
+
+This formulation assumes that coordinate errors from separate epoch adjustments are statistically independent. The global congruency statistic is:
+
+\[
+T_{global}=\mathbf{d}^{T}\mathbf{C}_{d}^{-1}\mathbf{d}
+\]
+
+For nine two-dimensional monitoring stations, the test has eighteen degrees of freedom. At the 5% significance level, the upper critical chi-square value is 28.869299.
+
+Point-wise displacement is assessed using the corresponding two-dimensional displacement vector and its 2 × 2 covariance submatrix. The 5% critical value for two degrees of freedom is 5.991465. Fixed datum stations are excluded from point-wise monitoring tests because their coordinates are constrained in every epoch.
+
+## 5. Results
+
+### 5.1 Epoch adjustment and global validation
+
+| Epoch | Iterations | Weighted residual sum (Q) | A posteriori variance factor | Two-sided p-value | Global test |
+|---|---:|---:|---:|---:|---|
+| Epoch 0 | 5 | 21.811223 | 0.681601 | 0.175309 | Passed |
+| Epoch 1 | 5 | 46.962395 | 1.467575 | 0.085474 | Passed |
+| Epoch 2 | 5 | 27.838269 | 0.869946 | 0.645329 | Passed |
+
+All three weighted residual sums fall within the 5% chi-square acceptance interval of 18.290765–49.480438. The global tests therefore do not reject the adopted a priori stochastic model for any of the three epoch adjustments.
+
+### 5.2 Global network congruency
+
+| Epoch comparison | Global statistic | Degrees of freedom | Critical value | p-value | Decision |
+|---|---:|---:|---:|---:|---|
+| Epoch 0–1 | 2.372605 | 18 | 28.869299 | 0.999996 | Congruent |
+| Epoch 1–2 | 12.253122 | 18 | 28.869299 | 0.833897 | Congruent |
+| Epoch 0–2 | 16.399035 | 18 | 28.869299 | 0.564720 | Congruent |
+
+For every pairwise comparison, the global statistic is below the critical value and the p-value is greater than 0.05. The null hypothesis of global network congruency is therefore not rejected in any comparison.
+
+### 5.3 Point-wise displacement assessment
+
+No non-datum station exceeded the point-wise chi-square critical value of 5.991465 in any of the three comparisons. The largest point-wise statistic was 5.389869 at Point 7 in the Epoch 0–2 comparison, with a p-value of 0.067547. This remains above the 5% significance threshold and is therefore not classified as significant displacement.
+
+The largest calculated horizontal coordinate differences from the supplied adjusted-coordinate workbooks were:
+
+| Epoch comparison | Point | Maximum coordinate difference |
+|---|---:|---:|
+| Epoch 0–1 | Point 5 | 0.131 mm |
+| Epoch 1–2 | Point 10 | 0.429 mm |
+| Epoch 0–2 | Point 10 | 0.355 mm |
+
+These are coordinate-difference magnitudes, not statistically significant movements. The corresponding point-wise tests do not provide evidence of significant displacement at any monitoring station.
+
+### 5.4 Observation reliability finding
+
+The observation reliability assessment identified one Bonferroni-significant direction observation in Epoch 1: Observation 20, from occupied Station 2 to Point 4. Its residual is +3.314463 arcseconds, its a priori standardized residual is 3.681512, and its redundancy number is 0.810539. Its Bonferroni-adjusted p-value is 0.012752.
+
+This observation-level flag does not constitute evidence of station displacement. It should be checked against the source observation record before final publication. No observation should be deleted or reweighted solely to obtain a preferred global or deformation-test result.
+
+The reliability assessment also identifies four direction observations with redundancy numbers below 0.10. These low-redundancy observations have limited individual error-detection capability and should be considered when discussing the network's internal reliability.
+
+## 6. Interpretation
+
+The results distinguish two related but different statistical questions. The epoch-wise global chi-square tests assess whether the residuals within each individual adjustment are compatible with the adopted stochastic model. The inter-epoch congruency tests assess whether the coordinate differences between two adjusted network solutions are statistically significant.
+
+All three epoch adjustments converged and passed their global tests. The three pairwise global congruency tests also failed to reject the null hypothesis of network congruency, and none of the nine monitoring stations showed statistically significant displacement in any pairwise comparison at the 5% level.
+
+The largest observed coordinate difference is 0.429 mm at Point 10 between Epochs 1 and 2. Its magnitude alone does not establish movement; the point-wise covariance-based test is the relevant inferential measure. The largest point-wise statistic, at Point 7 in the Epoch 0–2 comparison, also remains below its critical value.
+
+The Epoch 1 direction observation flagged by the reliability assessment is an observation-level issue and should remain distinct from the deformation conclusion. A global adjustment test can pass while an individual observation is flagged by a multiple-testing procedure. The two outcomes are not contradictory because they evaluate different hypotheses.
+
+## 7. Conclusions
+
+1. A consistent iterative station-orientation adjustment model was applied to all three epochs using the same datum constraints and a priori observation precisions.
+2. Each epoch contained 55 observations, 23 estimated parameters and 32 degrees of freedom, and each adjustment converged in five iterations.
+3. All three epoch-wise global chi-square tests passed at the 5% significance level.
+4. All three pairwise global congruency tests retained the null hypothesis of network congruency.
+5. No statistically significant displacement was detected at any of the nine monitoring stations in the Epoch 0–1, Epoch 1–2 or Epoch 0–2 comparisons.
+6. The largest calculated coordinate difference was 0.429 mm at Point 10 between Epochs 1 and 2; it was not statistically significant.
+7. One Epoch 1 direction observation was flagged by the Bonferroni-adjusted observation reliability test and should be reviewed against its source record.
+
+The overall results indicate that the network remained statistically congruent across the three investigated epochs, conditional on the adopted fixed datum, observation stochastic model and cross-epoch covariance assumption. The conclusion is that no statistically significant displacement was detected; it is not proof that the physical movement of every station was exactly zero.
+
+## 8. Limitations and Recommendations
+
+- The three datum stations (Points 1, 4 and 11) are held fixed in every epoch. The deformation assessment is therefore relative to this adopted datum and assumes its stability.
+- The displacement covariance calculation uses \(\mathbf{C}_{d}=\mathbf{C}_{a}+\mathbf{C}_{b}\), which assumes independence between coordinate errors from separate epochs. If common error sources or correlated observations exist across epochs, cross-epoch covariance terms should be evaluated.
+- The Epoch 1 direction observation from Station 2 to Point 4 should be checked against the original observation record. It should not be removed or reweighted without an independently justified reason.
+- Four direction observations have low redundancy, limiting their individual error-detection capability. Additional independent observations or improved network geometry may strengthen reliability.
+- The precision assumptions, instrument details, acquisition dates and provenance of each epoch should be documented from the project records.
+- All three error-ellipse figures should use a consistent and correctly labelled enlargement factor when presented together.
+- A non-significant test result should be interpreted as insufficient statistical evidence of displacement under the adopted model, not as proof of absolute physical immobility.
+
+## 9. Repository Structure
+
+The repository is organised as follows:
 
 ```text
 Geodetic_network_monitoring/
-│
 ├── Datasets/
-│   ├── Zero_epoch/
-│   ├── Epoch_1/
-│   └── Epoch_2/
-│
-├── Scripts/
-│   ├── Epoch_0_Corrected_Adjustment.py
-│   ├── Epoch_1_Corrected_Adjustment.py
-│   ├── Epoch_2_Corrected_Adjustment.py
-│   ├── Epoch_0_to_Epoch_1_Displacement_Analysis.py
-│   ├── Epoch_1_to_Epoch_2_Displacement_Analysis.py
-│   └── Epoch_0_to_Epoch_2_Displacement_Analysis.py
-│
+├── Documentation/
 ├── Outputs/
 │   ├── Epoch_0/
 │   ├── Epoch_1/
 │   ├── Epoch_2/
-│   └── Displacement_Analysis/
-│
-├── Figures/
-│
-├── Documentation/
-│
-├── .gitignore
+│   ├── Displacement_Epoch_0_to_Epoch_1/
+│   ├── Displacement_Epoch_1_to_Epoch_2/
+│   └── Displacement_Epoch_0_to_Epoch_2/
+├── Report/
+├── Scripts/
+├── .gitignore.txt
 └── README.md
 ```
 
-## 9. Interpretation and Research Limitations
+| Directory | Contents |
+|---|---|
+| `Datasets/` | Epoch-specific coordinate, direction and distance observation workbooks used by the adjustment scripts. |
+| `Documentation/` | Supporting technical notes and project documentation. |
+| `Outputs/Epoch_0/` | Epoch 0 adjusted coordinates, statistics, residuals, covariance products and network/precision figures. |
+| `Outputs/Epoch_1/` | Epoch 1 adjustment results and figures. |
+| `Outputs/Epoch_2/` | Epoch 2 adjustment results and figures. |
+| `Outputs/Displacement_Epoch_0_to_Epoch_1/` | Epoch 0–1 displacement and congruency results, tables and plots. |
+| `Outputs/Displacement_Epoch_1_to_Epoch_2/` | Epoch 1–2 displacement and congruency results, tables and plots. |
+| `Outputs/Displacement_Epoch_0_to_Epoch_2/` | Epoch 0–2 displacement and congruency results, tables and plots. |
+| `Report/` | Project technical report. |
+| `Scripts/` | Python adjustment and displacement-analysis scripts. |
 
-The investigation is computational and simulation-based. Its findings should therefore be interpreted within the assumptions governing the simulated observation errors, adopted instrumental precisions, datum definition and stochastic model.
+## 10. Reproducing the Analysis
 
-Global statistical test rejection indicates that the adjusted residuals are inconsistent with the assumed stochastic model at the selected significance level. Such rejection is not automatically equivalent to invalid coordinate estimates, nor does it independently establish the presence of physical deformation.
+### Software requirements
 
-Nevertheless, it has implications for the interpretation of estimated precision, propagated uncertainties and subsequent statistical decisions. Deformation estimates are consequently discussed in conjunction with their associated statistical limitations.
+The Python workflow uses:
 
-The project does not treat successful global statistical testing as a predetermined outcome. Instead, the statistical assessment forms part of the investigation into the reliability and interpretation of computationally derived deformation estimates.
+- Python
+- NumPy
+- pandas
+- SciPy
+- Matplotlib
+- openpyxl
 
-## 10. Technologies
+Install the required packages in the Python environment used to run the scripts:
 
-Python — computational implementation and numerical processing.
+```bash
+pip install numpy pandas scipy matplotlib openpyxl
+```
 
-NumPy — matrix operations and numerical linear algebra.
+### Execution sequence
 
-Pandas — observation and result management.
+1. Place the epoch input workbooks in the dataset locations expected by the adjustment scripts.
+2. Set the project-root path in each script to the local repository location, where applicable.
+3. Run the iterative adjustment separately for Epoch 0, Epoch 1 and Epoch 2.
+4. Confirm convergence, observation counts, degrees of freedom and global chi-square results for each epoch.
+5. Run the three pairwise displacement-analysis scripts using the corresponding adjusted-coordinate and coordinate-covariance workbooks.
+6. Review the global congruency results, point-wise tests, displacement tables and generated figures.
+7. Retain the exported Excel workbooks and plots in their corresponding `Outputs/` subdirectories.
 
-SciPy — statistical distributions and hypothesis testing.
+The coordinate columns used in the adjusted-coordinate workbooks are:
 
-Matplotlib — network visualisation, displacement plots and error ellipses.
+| Dataset | X coordinate | Y coordinate |
+|---|---|---|
+| Epoch 0 | `X_ref` | `Y_ref` |
+| Epoch 1 | `X_1` | `Y_1` |
+| Epoch 2 | `X_2` | `Y_2` |
 
-Excel/CSV — structured observation inputs and computational result exports.
+The adjustment output includes the `Coordinate_Covariance` sheet, which is used in the pairwise displacement covariance calculations.
 
-## 11. Research Contribution
+## 11. References
 
-The project integrates geodetic network adjustment, stochastic model assessment and multi-epoch displacement analysis into a unified computational workflow.
+- Ghilani, C. D. (2017). *Adjustment Computations: Spatial Data Analysis* (6th ed.). John Wiley & Sons.
+- Kuang, S. (1996). *Geodetic Network Analysis and Optimal Design: Concepts and Applications*. Ann Arbor Press.
 
-Its contribution lies in examining the relationship between adjusted coordinate estimates, their statistical properties and the interpretation of inter-epoch positional changes. By retaining and discussing statistical test rejection alongside the derived deformation quantities, the investigation provides an opportunity to examine the limitations of stochastic model assumptions in computational geodetic monitoring.
+---
 
-The resulting framework supports technical discussion of coordinate estimation, uncertainty propagation, network congruency and the statistical interpretation of deformation-monitoring results.
-
-[Read the Full Technical Report (PDF)](Documentation/Computational_Analysis_of_Displacements_2D_Geodetic_Network.pdf)
+**Project status:** Three epoch adjustments and all three pairwise congruency analyses have been completed. The results indicate no statistically significant displacement at the monitoring stations under the adopted model. The Epoch 1 observation-level reliability flag and the documented methodological assumptions should be reviewed before final publication.
