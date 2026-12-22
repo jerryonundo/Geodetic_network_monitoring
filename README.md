@@ -168,4 +168,4 @@ Its contribution lies in examining the relationship between adjusted coordinate 
 
 The resulting framework supports technical discussion of coordinate estimation, uncertainty propagation, network congruency and the statistical interpretation of deformation-monitoring results.
 
-[Read the Full Technical Report (PDF)](Documentation/Computational_Analysis_of_Displacements_2D_Geodetic_Network.pdf)
+[Read the Full Technical Report (PDF)](Report/Computational_Analysis_of_Displacements_2D_Geodetic_Network.pdf)
